@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Finanzas Personales</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<script>
+  // Las claves se guardan en localStorage del navegador — nunca en el código.
+  // Se introducen una sola vez desde Ajustes > Google Drive.
+  let GDRIVE_CLIENT_ID = localStorage.getItem('gdrive_client_id') || '';
+  let GDRIVE_API_KEY   = localStorage.getItem('gdrive_api_key')   || '';
+  const GDRIVE_SCOPES  = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
+  const DATA_FILENAME  = 'finanzas_data.json';
+</script>
+
+<style>
+/* ============================================================
+   VARIABLES & RESET
+   ============================================================ */
+:root {
+  --bg:        #0f1117;
+  --bg2:       #181b24;
+  --bg3:       #1e2130;
+  --bg4:       #252840;
+  --text:      #eef0f7;
+  --text2:     #9599b3;
+  --text3:     #5a5e78;
+  --border:    rgba(255,255,255,.07);
+  --border2:   rgba(255,255,255,.13);
+  --green:     #34d07f;
+  --green-bg:  rgba(52,208,127,.12);
+  --red:       #ff6b6b;
+  --red-bg:    rgba(255,107,107,.12);
+  --blue:      #5b8dee;
+  --blue-bg:   rgba(91,141,238,.12);
+  --amber:     #f5a623;
+  --amber-bg:  rgba(245,166,35,.12);
+  --purple:    #a78bfa;
+  --purple-bg: rgba(167,139,250,.12);
+  --teal:      #2dd4bf;
+  --rad:       14px;
+  --rad-sm:    8px;
+  --shadow:    0 4px 24px rgba(0,0,0,.4);
+}
+
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+html { font-size:16px; }
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ============================================================
+   SCROLLBAR
+   ============================================================ */
+::-webkit-scrollbar { width:5px; height:5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius:99px; }
+
+/* ============================================================
+   LAYOUT
+   ============================================================ */
+.app-shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.5rem;
+  height: 56px;
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  position: sticky; top:0; z-index:50;
+}
+.logo { font-size:15px; font-weight:600; letter-spacing:-.02em; display:flex; align-items:center; gap:8px; }
+.logo-icon { width:28px; height:28px; border-radius:8px; background: linear-gradient(135deg,var(--blue),var(--purple)); display:flex; align-items:center; justify-content:center; font-size:14px; }
+
+.sidebar {
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  padding: 1.25rem .75rem;
+  position: sticky; top:56px; height:calc(100vh - 56px); overflow-y:auto;
+}
+.nav-section { font-size:10px; font-weight:600; letter-spacing:.1em; color:var(--text3); text-transform:uppercase; padding: .5rem .75rem; margin-bottom:.25rem; }
+.nav-item {
+  display: flex; align-items:center; gap:10px;
+  padding: .6rem .75rem; border-radius: var(--rad-sm);
+  font-size:14px; font-weight:400; color:var(--text2);
+  cursor:pointer; transition: all .15s; margin-bottom:2px;
+  border: 1px solid transparent;
+  user-select:none;
+}
+.nav-item:hover { color:var(--text); background:var(--bg3); }
+.nav-item.active { color:var(--text); background:var(--bg4); border-color:var(--border2); font-weight:500; }
+.nav-icon { font-size:16px; width:20px; text-align:center; }
+
+.main { padding: 1.5rem; overflow-y:auto; }
+.view { display:none; }
+.view.active { display:block; }
+
+/* ============================================================
+   MOBILE NAV
+   ============================================================ */
+.mobile-nav {
+  display:none;
+  position:fixed; bottom:0; left:0; right:0;
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  z-index:50;
+  padding: .5rem 0 calc(.5rem + env(safe-area-inset-bottom));
+}
+.mobile-nav-items { display:flex; justify-content:space-around; }
+.mobile-nav-item { display:flex; flex-direction:column; align-items:center; gap:3px; padding:.4rem .75rem; border-radius:var(--rad-sm); cursor:pointer; font-size:10px; color:var(--text3); transition:color .15s; }
+.mobile-nav-item.active { color:var(--blue); }
+.mobile-nav-item .mn-icon { font-size:20px; }
+
+@media (max-width: 700px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { display:none; }
+  .mobile-nav { display:block; }
+  .main { padding:1rem .875rem 5.5rem; }
+  .topbar { padding: 0 1rem; }
+}
+
+/* ============================================================
+   CARDS & METRICS
+   ============================================================ */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--rad);
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+}
+.card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; }
+.card-title { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--text3); }
+
+.metrics-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:.75rem; margin-bottom:1rem; }
+.metric {
+  background: var(--bg3);
+  border-radius: var(--rad-sm);
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  transition: border-color .2s;
+}
+.metric:hover { border-color: var(--border2); }
+.metric-label { font-size:11px; color:var(--text3); margin-bottom:.35rem; font-weight:500; text-transform:uppercase; letter-spacing:.05em; }
+.metric-value { font-size:22px; font-weight:600; font-family:'DM Mono', monospace; letter-spacing:-.02em; }
+.metric-value.green { color:var(--green); }
+.metric-value.red { color:var(--red); }
+.metric-value.blue { color:var(--blue); }
+.metric-value.amber { color:var(--amber); }
+
+/* ============================================================
+   FORMS
+   ============================================================ */
+.field { margin-bottom:.875rem; }
+.field label { display:block; font-size:12px; color:var(--text2); margin-bottom:.35rem; font-weight:500; }
+.field input, .field select, .field textarea {
+  width:100%; padding:9px 12px;
+  background: var(--bg3); border: 1px solid var(--border2);
+  border-radius:var(--rad-sm); color:var(--text);
+  font-size:14px; font-family:'DM Sans',sans-serif;
+  transition: border-color .15s, box-shadow .15s;
+  -webkit-appearance:none; appearance:none;
+}
+.field select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%239599b3' fill='none' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position: right 12px center; padding-right:32px; }
+.field input:focus, .field select:focus { outline:none; border-color:var(--blue); box-shadow:0 0 0 3px rgba(91,141,238,.15); }
+.field input::placeholder { color:var(--text3); }
+.row2 { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
+.row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.75rem; }
+@media(max-width:520px) { .row2,.row3 { grid-template-columns:1fr; } }
+
+/* ============================================================
+   BUTTONS
+   ============================================================ */
+.btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  padding:9px 18px; border-radius:var(--rad-sm);
+  font-size:13px; font-weight:500; cursor:pointer;
+  transition: all .15s; border:1px solid var(--border2);
+  background:var(--bg3); color:var(--text);
+  font-family:'DM Sans',sans-serif;
+}
+.btn:hover { background:var(--bg4); border-color:var(--border2); }
+.btn:active { transform:scale(.97); }
+.btn-primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+.btn-primary:hover { background:#4a7de0; }
+.btn-green { background:var(--green-bg); color:var(--green); border-color:rgba(52,208,127,.3); }
+.btn-red { background:var(--red-bg); color:var(--red); border-color:rgba(255,107,107,.3); }
+.btn-sm { padding:5px 12px; font-size:12px; }
+.btn-icon { width:32px; height:32px; padding:0; border-radius:var(--rad-sm); }
+.btn-group { display:flex; gap:.5rem; flex-wrap:wrap; }
+.btn-full { width:100%; }
+
+/* ============================================================
+   TYPE TABS
+   ============================================================ */
+.type-tabs { display:flex; gap:6px; margin-bottom:1.25rem; background:var(--bg3); padding:4px; border-radius:var(--rad-sm); border:1px solid var(--border); }
+.type-tab { flex:1; padding:7px 6px; border-radius:6px; font-size:13px; font-weight:400; text-align:center; cursor:pointer; transition:all .15s; color:var(--text3); }
+.type-tab:hover { color:var(--text2); }
+.type-tab.gasto.active { background:var(--red-bg); color:var(--red); font-weight:500; }
+.type-tab.ingreso.active { background:var(--green-bg); color:var(--green); font-weight:500; }
+.type-tab.traspaso.active { background:var(--blue-bg); color:var(--blue); font-weight:500; }
+
+/* ============================================================
+   MOVIMIENTO ITEMS
+   ============================================================ */
+.mov-list { max-height:420px; overflow-y:auto; }
+.mov-item { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); cursor:default; }
+.mov-item:last-child { border-bottom:none; }
+.mov-icon { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }
+.mov-icon.gasto { background:var(--red-bg); color:var(--red); }
+.mov-icon.ingreso { background:var(--green-bg); color:var(--green); }
+.mov-icon.traspaso { background:var(--blue-bg); color:var(--blue); }
+.mov-body { flex:1; min-width:0; }
+.mov-desc { font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mov-meta { font-size:11px; color:var(--text3); margin-top:2px; }
+.mov-right { text-align:right; flex-shrink:0; }
+.mov-amount { font-size:14px; font-weight:600; font-family:'DM Mono',monospace; }
+.mov-amount.gasto { color:var(--red); }
+.mov-amount.ingreso { color:var(--green); }
+.mov-amount.traspaso { color:var(--blue); }
+.mov-del { color:var(--text3); cursor:pointer; padding:6px; font-size:18px; line-height:1; opacity:.5; transition:opacity .15s; margin-left:4px; }
+.mov-del:hover { opacity:1; color:var(--red); }
+.badge { display:inline-block; font-size:10px; font-weight:600; padding:2px 7px; border-radius:99px; }
+.badge.necesario { background:rgba(52,208,127,.15); color:var(--green); }
+.badge.capricho { background:var(--amber-bg); color:var(--amber); }
+.badge.otro { background:var(--bg4); color:var(--text3); }
+
+/* ============================================================
+   BOLSAS
+   ============================================================ */
+.bolsas-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:.75rem; margin-bottom:1rem; }
+.bolsa-card { background:var(--bg2); border:1px solid var(--border); border-radius:var(--rad); padding:1.1rem 1.25rem; transition:border-color .2s; }
+.bolsa-card:hover { border-color:var(--border2); }
+.bolsa-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:.6rem; }
+.bolsa-name { font-size:13px; font-weight:500; color:var(--text2); display:flex; align-items:center; gap:7px; }
+.bolsa-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+.bolsa-saldo { font-size:24px; font-weight:600; font-family:'DM Mono',monospace; letter-spacing:-.03em; margin-bottom:8px; }
+.bolsa-saldo.pos { color:var(--green); }
+.bolsa-saldo.warn { color:var(--amber); }
+.bolsa-saldo.neg { color:var(--red); }
+.progress-bar { height:4px; border-radius:99px; background:var(--bg4); overflow:hidden; margin-bottom:6px; }
+.progress-fill { height:100%; border-radius:99px; transition:width .6s cubic-bezier(.4,0,.2,1); }
+.bolsa-pct { font-size:10px; color:var(--text3); margin-bottom:.75rem; }
+.bolsa-actions { display:flex; gap:6px; }
+
+/* ============================================================
+   AUTOCOMPLETE
+   ============================================================ */
+.ac-wrap { position:relative; }
+.ac-list { position:absolute; top:calc(100% + 4px); left:0; right:0; background:var(--bg3); border:1px solid var(--border2); border-radius:var(--rad-sm); z-index:60; max-height:180px; overflow-y:auto; box-shadow:var(--shadow); display:none; }
+.ac-list.show { display:block; }
+.ac-item { display:flex; align-items:center; justify-content:space-between; padding:9px 12px; font-size:13px; cursor:pointer; transition:background .1s; }
+.ac-item:hover { background:var(--bg4); }
+.ac-tag { font-size:10px; background:var(--bg4); color:var(--text3); padding:2px 7px; border-radius:99px; }
+
+/* ============================================================
+   ALERTS
+   ============================================================ */
+.alert { display:flex; align-items:flex-start; gap:10px; padding:.875rem 1rem; border-radius:var(--rad-sm); margin-bottom:.875rem; font-size:13px; line-height:1.5; }
+.alert.warn { background:var(--amber-bg); color:var(--amber); border:1px solid rgba(245,166,35,.25); }
+.alert.err  { background:var(--red-bg); color:var(--red); border:1px solid rgba(255,107,107,.25); }
+.alert.ok   { background:var(--green-bg); color:var(--green); border:1px solid rgba(52,208,127,.25); }
+.alert.info { background:var(--blue-bg); color:var(--blue); border:1px solid rgba(91,141,238,.25); }
+
+/* ============================================================
+   CHARTS
+   ============================================================ */
+.chart-grid { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+@media(max-width:620px) { .chart-grid { grid-template-columns:1fr; } }
+.chart-wrap { position:relative; }
+
+/* ============================================================
+   MODAL
+   ============================================================ */
+.modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.65); z-index:100; display:flex; align-items:center; justify-content:center; padding:1rem; backdrop-filter:blur(4px); }
+.modal { background:var(--bg2); border:1px solid var(--border2); border-radius:var(--rad); padding:1.5rem; width:100%; max-width:420px; box-shadow:var(--shadow); animation:modal-in .18s ease; }
+@keyframes modal-in { from{transform:scale(.96);opacity:0} to{transform:scale(1);opacity:1} }
+.modal-title { font-size:16px; font-weight:600; margin-bottom:1.25rem; }
+.modal-actions { display:flex; gap:.5rem; justify-content:flex-end; margin-top:1.25rem; }
+
+/* ============================================================
+   COLOR SWATCHES
+   ============================================================ */
+.swatches { display:flex; gap:8px; flex-wrap:wrap; margin-top:.5rem; }
+.swatch { width:26px; height:26px; border-radius:50%; cursor:pointer; transition:transform .1s; border:2px solid transparent; }
+.swatch.sel { transform:scale(1.25); border-color:#fff; }
+
+/* ============================================================
+   SYNC STATUS BAR
+   ============================================================ */
+.sync-bar { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text3); }
+.sync-dot { width:7px; height:7px; border-radius:50%; background:var(--text3); transition:background .3s; }
+.sync-dot.synced { background:var(--green); }
+.sync-dot.syncing { background:var(--amber); animation:pulse .8s infinite; }
+.sync-dot.error { background:var(--red); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ============================================================
+   MISC
+   ============================================================ */
+.section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:.875rem; }
+.section-title { font-size:18px; font-weight:600; letter-spacing:-.02em; }
+.divider { height:1px; background:var(--border); margin:1rem 0; }
+.empty { text-align:center; padding:2.5rem 1rem; color:var(--text3); font-size:13px; }
+.tag { display:inline-flex; align-items:center; gap:4px; font-size:11px; padding:3px 9px; border-radius:99px; background:var(--bg4); color:var(--text2); border:1px solid var(--border); }
+.hidden { display:none !important; }
+.spin { animation:spin 1s linear infinite; display:inline-block; }
+@keyframes spin { to{transform:rotate(360deg)} }
+.page-title { font-size:22px; font-weight:600; letter-spacing:-.03em; margin-bottom:1.25rem; }
+.text-mono { font-family:'DM Mono',monospace; }
+
+/* ============================================================
+   GOOGLE SIGN-IN CARD
+   ============================================================ */
+.gdrive-setup {
+  background: linear-gradient(135deg, var(--bg2), var(--bg3));
+  border:1px solid var(--border2);
+  border-radius:var(--rad);
+  padding:2rem;
+  text-align:center;
+  margin-bottom:1.5rem;
+}
+.gdrive-setup h3 { font-size:17px; font-weight:600; margin-bottom:.5rem; }
+.gdrive-setup p { font-size:13px; color:var(--text2); margin-bottom:1.25rem; line-height:1.6; }
+.gdrive-icon { font-size:36px; margin-bottom:.75rem; }
+
+/* Tooltip */
+.tooltip-wrap { position:relative; }
+.tooltip-wrap .tt { position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%); background:var(--bg4); color:var(--text); font-size:11px; padding:4px 10px; border-radius:6px; white-space:nowrap; pointer-events:none; opacity:0; transition:opacity .15s; }
+.tooltip-wrap:hover .tt { opacity:1; }
+
+/* Table */
+.tbl { width:100%; border-collapse:collapse; font-size:13px; }
+.tbl th { font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:.05em; font-weight:600; padding:6px 8px; text-align:left; border-bottom:1px solid var(--border); }
+.tbl td { padding:8px 8px; border-bottom:1px solid var(--border); color:var(--text2); vertical-align:middle; }
+.tbl tr:last-child td { border-bottom:none; }
+.tbl tr:hover td { background:var(--bg3); }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="logo">
+      <div class="logo-icon">₿</div>
+      <span>Finanzas</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div class="sync-bar">
+        <div class="sync-dot" id="sync-dot"></div>
+        <span id="sync-label">Sin conectar</span>
+      </div>
+      <button class="btn btn-sm" id="btn-gdrive" onclick="handleGDriveBtn()">Conectar Drive</button>
+    </div>
+  </header>
+
+  <!-- SIDEBAR (desktop) -->
+  <nav class="sidebar">
+    <div class="nav-section">Principal</div>
+    <div class="nav-item active" onclick="navigate('movimientos')" id="nav-movimientos">
+      <span class="nav-icon">↕</span> Movimientos
+    </div>
+    <div class="nav-item" onclick="navigate('bolsas')" id="nav-bolsas">
+      <span class="nav-icon">◈</span> Bolsas
+    </div>
+    <div class="nav-item" onclick="navigate('analisis')" id="nav-analisis">
+      <span class="nav-icon">◉</span> Análisis
+    </div>
+    <div class="divider" style="margin:.75rem 0"></div>
+    <div class="nav-section">Sistema</div>
+    <div class="nav-item" onclick="navigate('config')" id="nav-config">
+      <span class="nav-icon">⚙</span> Ajustes
+    </div>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <main class="main">
+    <div id="alert-container"></div>
+
+    <!-- ======================================================
+         VISTA: MOVIMIENTOS
+         ====================================================== -->
+    <div class="view active" id="view-movimientos">
+      <div class="page-title">Movimientos</div>
+
+      <div class="card">
+        <div class="type-tabs" id="type-tabs">
+          <div class="type-tab gasto active" onclick="setTipo('gasto')">Gasto</div>
+          <div class="type-tab ingreso" onclick="setTipo('ingreso')">Ingreso</div>
+          <div class="type-tab traspaso" onclick="setTipo('traspaso')">Traspaso</div>
+        </div>
+
+        <div class="row2">
+          <div class="field">
+            <label>Cantidad (€)</label>
+            <input type="number" id="f-cantidad" min="0" step="0.01" placeholder="0,00">
+          </div>
+          <div class="field">
+            <label>Fecha</label>
+            <input type="date" id="f-fecha">
+          </div>
+        </div>
+
+        <!-- Bolsa única (gasto/ingreso) -->
+        <div id="f-bolsa-wrap" class="field">
+          <label>Bolsa</label>
+          <select id="f-bolsa"><option value="">Selecciona una bolsa...</option></select>
+        </div>
+
+        <!-- Traspasos -->
+        <div id="f-traspaso-wrap" class="row2 hidden">
+          <div class="field">
+            <label>Bolsa origen</label>
+            <select id="f-origen"><option value="">Origen...</option></select>
+          </div>
+          <div class="field">
+            <label>Bolsa destino</label>
+            <select id="f-destino"><option value="">Destino...</option></select>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field ac-wrap">
+            <label>Descripción</label>
+            <input type="text" id="f-desc" placeholder="Ej: Mercadona, gasolina..." autocomplete="off" oninput="onDescInput(this.value)">
+            <div class="ac-list" id="ac-list"></div>
+          </div>
+          <div class="field">
+            <label>Categoría</label>
+            <select id="f-cat"><option value="">Sin categoría</option></select>
+          </div>
+        </div>
+
+        <div class="btn-group" style="justify-content:flex-end">
+          <button class="btn btn-sm" onclick="limpiarForm()">Limpiar</button>
+          <button class="btn btn-primary" onclick="guardarMovimiento()">Guardar</button>
+        </div>
+      </div>
+
+      <!-- Stats del mes -->
+      <div class="metrics-grid" id="mov-metrics"></div>
+
+      <!-- Lista -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Historial</span>
+        </div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.875rem">
+          <input type="month" id="fil-mes" style="padding:6px 10px;font-size:13px;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--rad-sm);color:var(--text);font-family:'DM Sans',sans-serif" onchange="renderMovimientos()">
+          <select id="fil-tipo" style="padding:6px 10px;font-size:13px;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--rad-sm);color:var(--text);font-family:'DM Sans',sans-serif" onchange="renderMovimientos()">
+            <option value="">Todos</option>
+            <option value="gasto">Gastos</option>
+            <option value="ingreso">Ingresos</option>
+            <option value="traspaso">Traspasos</option>
+          </select>
+          <select id="fil-cat" style="padding:6px 10px;font-size:13px;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--rad-sm);color:var(--text);font-family:'DM Sans',sans-serif" onchange="renderMovimientos()">
+            <option value="">Todas las categorías</option>
+          </select>
+        </div>
+        <div class="mov-list" id="mov-list"></div>
+      </div>
+    </div>
+
+    <!-- ======================================================
+         VISTA: BOLSAS
+         ====================================================== -->
+    <div class="view hidden" id="view-bolsas">
+      <div class="section-header">
+        <div class="page-title" style="margin:0">Bolsas</div>
+        <button class="btn btn-primary btn-sm" onclick="abrirModalBolsa()">+ Nueva bolsa</button>
+      </div>
+      <div class="metrics-grid" id="bolsas-metrics"></div>
+      <div class="bolsas-grid" id="bolsas-grid"></div>
+    </div>
+
+    <!-- ======================================================
+         VISTA: ANÁLISIS
+         ====================================================== -->
+    <div class="view hidden" id="view-analisis">
+      <div class="section-header">
+        <div class="page-title" style="margin:0">Análisis</div>
+        <input type="month" id="anal-mes" style="padding:6px 12px;font-size:13px;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--rad-sm);color:var(--text);font-family:'DM Sans',sans-serif" onchange="renderAnalisis()">
+      </div>
+      <div class="chart-grid">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Gastos por categoría</span></div>
+          <div class="chart-wrap" style="height:230px"><canvas id="ch-cat" role="img" aria-label="Gastos por categoría">Sin datos</canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Necesario vs Capricho</span></div>
+          <div class="chart-wrap" style="height:230px"><canvas id="ch-grupo" role="img" aria-label="Necesario vs capricho">Sin datos</canvas></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Evolución 6 meses</span></div>
+        <div class="chart-wrap" style="height:210px"><canvas id="ch-evol" role="img" aria-label="Evolución mensual">Sin datos</canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Detalle por bolsa</span></div>
+        <div id="bolsa-detail-tbl"></div>
+      </div>
+    </div>
+
+    <!-- ======================================================
+         VISTA: CONFIGURACIÓN
+         ====================================================== -->
+    <div class="view hidden" id="view-config">
+      <div class="page-title">Ajustes</div>
+
+      <!-- Google Drive -->
+      <div class="card" id="gdrive-card">
+        <div class="card-header"><span class="card-title">Sincronización Google Drive</span></div>
+        <div id="gdrive-status-content"></div>
+      </div>
+
+      <!-- Alertas -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">Alertas inteligentes</span></div>
+        <div class="row2">
+          <div class="field">
+            <label>Saldo mínimo de alerta (€)</label>
+            <input type="number" id="conf-minimo" min="0" onchange="state.config.minimoAlerta=parseFloat(this.value)||0;saveAndSync();checkAlertas()">
+          </div>
+          <div class="field">
+            <label>Alertar solo si día del mes ≤</label>
+            <input type="number" id="conf-dia" min="1" max="31" onchange="state.config.diaLimiteAlerta=parseInt(this.value)||20;saveAndSync();checkAlertas()">
+          </div>
+        </div>
+      </div>
+
+      <!-- Moneda -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">Preferencias</span></div>
+        <div class="row2">
+          <div class="field">
+            <label>Símbolo de moneda</label>
+            <input type="text" id="conf-moneda" maxlength="3" onchange="state.config.moneda=this.value.trim()||'€';saveAndSync()">
+          </div>
+        </div>
+      </div>
+
+      <!-- Categorías -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Categorías</span>
+          <button class="btn btn-primary btn-sm" onclick="abrirModalCat()">+ Nueva</button>
+        </div>
+        <div id="cat-list" style="max-height:300px;overflow-y:auto"></div>
+      </div>
+
+      <!-- Datos -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">Gestión de datos</span></div>
+        <div class="btn-group">
+          <button class="btn btn-sm" onclick="exportarJSON()">Exportar JSON</button>
+          <button class="btn btn-sm" onclick="importarJSON()">Importar JSON</button>
+          <button class="btn btn-sm btn-red" onclick="resetData()">Reiniciar todo</button>
+        </div>
+        <input type="file" id="import-file" accept=".json" class="hidden" onchange="doImport(event)">
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- MOBILE BOTTOM NAV -->
+<nav class="mobile-nav">
+  <div class="mobile-nav-items">
+    <div class="mobile-nav-item active" id="mnav-movimientos" onclick="navigate('movimientos')">
+      <span class="mn-icon">↕</span><span>Movimientos</span>
+    </div>
+    <div class="mobile-nav-item" id="mnav-bolsas" onclick="navigate('bolsas')">
+      <span class="mn-icon">◈</span><span>Bolsas</span>
+    </div>
+    <div class="mobile-nav-item" id="mnav-analisis" onclick="navigate('analisis')">
+      <span class="mn-icon">◉</span><span>Análisis</span>
+    </div>
+    <div class="mobile-nav-item" id="mnav-config" onclick="navigate('config')">
+      <span class="mn-icon">⚙</span><span>Ajustes</span>
+    </div>
+  </div>
+</nav>
+
+<!-- MODAL CONTAINER -->
+<div id="modal-root"></div>
+
+<!-- ============================================================
+     GOOGLE IDENTITY SERVICES (carga async, no bloquea)
+     ============================================================ -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://apis.google.com/js/api.js" async defer onload="gapiLoaded()"></script>
+
+<script>
+'use strict';
+// ============================================================
+// COLORES PARA BOLSAS
+// ============================================================
+const PALETTE = ['#34d07f','#5b8dee','#ff6b6b','#f5a623','#a78bfa','#2dd4bf','#f472b6','#fb923c'];
+
+// ============================================================
+// STATE — estructura central de la aplicación
+// ============================================================
+let state = {
+  bolsas: [],
+  movimientos: [],
+  categorias: [],
+  grupos: ['Necesario','Capricho','Otro'],
+  config: { minimoAlerta:200, diaLimiteAlerta:20, moneda:'€' }
+};
+
+// Tipo de movimiento activo en el form
+let tipoActivo = 'gasto';
+// Chart instances para poder destruirlos antes de recrear
+let chartInst = {};
+
+// ============================================================
+// PERSISTENCIA LOCAL (localStorage como caché offline)
+// ============================================================
+const LS_KEY = 'finanzas_v1';
+
+function saveLocal() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) {}
+}
+
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      state = Object.assign({}, state, d);
+      state.config = Object.assign({}, state.config, d.config || {});
+    }
+  } catch(e) {}
+}
+
+// ============================================================
+// GOOGLE DRIVE SYNC
+// ============================================================
+let gapiReady = false;
+let gisReady  = false;
+let tokenClient;
+let accessToken = null;
+let gdriveFileId = null; // ID del archivo en Drive una vez creado/encontrado
+let syncTimeout = null;
+
+function gapiLoaded() {
+  gapi.load('client', async () => {
+    await gapi.client.init({
+      apiKey: GDRIVE_API_KEY,
+      discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/drive/v3/rest']
+    });
+    gapiReady = true;
+    initGIS();
+  });
+}
+
+function initGIS() {
+  if (typeof google === 'undefined' || !google.accounts) {
+    setTimeout(initGIS, 500); return;
+  }
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: GDRIVE_CLIENT_ID,
+    scope: GDRIVE_SCOPES,
+    callback: async (resp) => {
+      if (resp.error) { setSyncStatus('error', 'Error de autorización'); return; }
+      accessToken = resp.access_token;
+      gapi.client.setToken({ access_token: accessToken });
+      setSyncStatus('syncing', 'Conectando...');
+      updateGDriveUI();
+      await syncFromDrive(); // Primero descargamos
+      updateGDriveUI();
+    }
+  });
+  gisReady = true;
+  // Si teníamos sesión previa (token guardado en localStorage)
+  const savedToken = localStorage.getItem('gdrive_token');
+  if (savedToken) {
+    accessToken = savedToken;
+    gapi.client.setToken({ access_token: accessToken });
+    setSyncStatus('syncing', 'Reconectando...');
+    syncFromDrive().then(() => updateGDriveUI()).catch(() => {
+      accessToken = null;
+      localStorage.removeItem('gdrive_token');
+      setSyncStatus('', 'Sin conectar');
+      updateGDriveUI();
+    });
+  }
+}
+
+// Botón principal de Drive en el topbar
+function handleGDriveBtn() {
+  if (accessToken) {
+    signOutDrive();
+  } else {
+    if (!GDRIVE_CLIENT_ID || !GDRIVE_API_KEY) {
+      navigate('config');
+      abrirModalCredenciales();
+      return;
+    }
+    if (!gisReady) { alert('Cargando servicios de Google, espera unos segundos e inténtalo de nuevo...'); return; }
+    reinitGIS();
+    tokenClient.requestAccessToken({ prompt: 'consent' });
+  }
+}
+
+// Reinicializa GIS con las credenciales actuales
+function reinitGIS() {
+  if (!GDRIVE_CLIENT_ID || typeof google === 'undefined') return;
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: GDRIVE_CLIENT_ID,
+    scope: GDRIVE_SCOPES,
+    callback: async (resp) => {
+      if (resp.error) { setSyncStatus('error', 'Error de autorización'); return; }
+      accessToken = resp.access_token;
+      gapi.client.setToken({ access_token: accessToken });
+      setSyncStatus('syncing', 'Conectando...');
+      updateGDriveUI();
+      await syncFromDrive();
+      updateGDriveUI();
+    }
+  });
+}
+
+function abrirModalCredenciales() {
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)cerrarModal()">
+      <div class="modal">
+        <div class="modal-title">Configurar Google Drive</div>
+        <p style="font-size:13px;color:var(--text2);margin-bottom:1.25rem;line-height:1.6">
+          Introduce tus credenciales de Google Cloud. Se guardan <strong>solo en este navegador</strong>, nunca en el código ni en ningún servidor.
+        </p>
+        <div class="field">
+          <label>Client ID</label>
+          <input id="cred-clientid" type="text" placeholder="123456789-abc...apps.googleusercontent.com" value="${GDRIVE_CLIENT_ID}">
+        </div>
+        <div class="field">
+          <label>API Key</label>
+          <input id="cred-apikey" type="text" placeholder="AIzaSy..." value="${GDRIVE_API_KEY}">
+        </div>
+        <div class="alert info" style="margin-top:.5rem">
+          <span>i</span>
+          <span style="font-size:12px">Se guardan en el localStorage de este navegador. Deberás introducirlos una vez en cada dispositivo.</span>
+        </div>
+        <div class="modal-actions">
+          <button class="btn" onclick="cerrarModal()">Cancelar</button>
+          <button class="btn btn-primary" onclick="guardarCredenciales()">Guardar y conectar</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function guardarCredenciales() {
+  const cid = document.getElementById('cred-clientid')?.value.trim();
+  const key = document.getElementById('cred-apikey')?.value.trim();
+  if (!cid || !key) { alert('Introduce ambos valores'); return; }
+  GDRIVE_CLIENT_ID = cid;
+  GDRIVE_API_KEY   = key;
+  localStorage.setItem('gdrive_client_id', cid);
+  localStorage.setItem('gdrive_api_key',   key);
+  gapi.client.init({ apiKey: GDRIVE_API_KEY, discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/drive/v3/rest'] })
+    .then(() => { reinitGIS(); cerrarModal(); tokenClient.requestAccessToken({ prompt: 'consent' }); })
+    .catch(e => { console.error(e); alert('Error al inicializar. Revisa que las credenciales sean correctas.'); });
+}
+
+function signOutDrive() {
+  if (!confirm('¿Desconectar Google Drive?')) return;
+  if (accessToken) google.accounts.oauth2.revoke(accessToken);
+  accessToken = null;
+  gdriveFileId = null;
+  localStorage.removeItem('gdrive_token');
+  setSyncStatus('', 'Sin conectar');
+  updateGDriveUI();
+}
+
+// Encontrar o crear el archivo de datos en Drive (carpeta appDataFolder)
+async function getOrCreateDriveFile() {
+  // Busca archivo existente
+  const res = await gapi.client.drive.files.list({
+    spaces: 'appDataFolder',
+    q: `name='${DATA_FILENAME}'`,
+    fields: 'files(id,name,modifiedTime)'
+  });
+  const files = res.result.files;
+  if (files && files.length > 0) {
+    gdriveFileId = files[0].id;
+    return gdriveFileId;
+  }
+  // Crear archivo nuevo
+  const createRes = await gapi.client.request({
+    path: '/upload/drive/v3/files',
+    method: 'POST',
+    params: { uploadType: 'multipart', fields: 'id' },
+    headers: { 'Content-Type': 'multipart/related; boundary=boundary' },
+    body: [
+      '--boundary\r\nContent-Type: application/json\r\n\r\n',
+      JSON.stringify({ name: DATA_FILENAME, parents: ['appDataFolder'] }),
+      '\r\n--boundary\r\nContent-Type: application/json\r\n\r\n',
+      JSON.stringify(state),
+      '\r\n--boundary--'
+    ].join('')
+  });
+  gdriveFileId = createRes.result.id;
+  return gdriveFileId;
+}
+
+// Descargar datos de Drive
+async function syncFromDrive() {
+  try {
+    const fileId = await getOrCreateDriveFile();
+    const res = await gapi.client.drive.files.get({ fileId, alt: 'media' });
+    const remote = typeof res.result === 'string' ? JSON.parse(res.result) : res.result;
+    if (remote && remote.movimientos) {
+      state = Object.assign({}, state, remote);
+      state.config = Object.assign({}, { minimoAlerta:200, diaLimiteAlerta:20, moneda:'€' }, remote.config || {});
+      saveLocal();
+      refreshAllViews();
+      setSyncStatus('synced', 'Sincronizado');
+      localStorage.setItem('gdrive_token', accessToken);
+    }
+  } catch(e) {
+    console.error('Error sync from drive:', e);
+    setSyncStatus('error', 'Error al leer Drive');
+    throw e;
+  }
+}
+
+// Subir datos a Drive (debounced para no saturar)
+function saveAndSync() {
+  saveLocal();
+  if (!accessToken) return;
+  clearTimeout(syncTimeout);
+  setSyncStatus('syncing', 'Guardando...');
+  syncTimeout = setTimeout(uploadToDrive, 1500);
+}
+
+async function uploadToDrive() {
+  if (!accessToken) return;
+  try {
+    if (!gdriveFileId) await getOrCreateDriveFile();
+    const json = JSON.stringify(state);
+    await gapi.client.request({
+      path: `/upload/drive/v3/files/${gdriveFileId}`,
+      method: 'PATCH',
+      params: { uploadType: 'media' },
+      headers: { 'Content-Type': 'application/json' },
+      body: json
+    });
+    setSyncStatus('synced', 'Guardado en Drive');
+    localStorage.setItem('gdrive_token', accessToken);
+  } catch(e) {
+    console.error('Upload error:', e);
+    setSyncStatus('error', 'Error al guardar');
+  }
+}
+
+// Estado visual de sincronización
+function setSyncStatus(status, label) {
+  const dot = document.getElementById('sync-dot');
+  const lbl = document.getElementById('sync-label');
+  if (!dot || !lbl) return;
+  dot.className = 'sync-dot' + (status ? ' ' + status : '');
+  lbl.textContent = label;
+}
+
+function updateGDriveUI() {
+  const btn = document.getElementById('btn-gdrive');
+  if (btn) btn.textContent = accessToken ? 'Desconectar Drive' : 'Conectar Drive';
+  renderGDriveConfig();
+  refreshAllViews();
+}
+
+function renderGDriveConfig() {
+  const el = document.getElementById('gdrive-status-content');
+  if (!el) return;
+  if (accessToken) {
+    el.innerHTML = `
+      <div class="alert ok" style="margin:0 0 .875rem">
+        <span>OK</span>
+        <div>
+          <strong>Drive conectado.</strong> Los datos se guardan automaticamente en tu Google Drive.<br>
+          <span style="font-size:11px;opacity:.8">Introduce las mismas credenciales en el movil para sincronizar.</span>
+        </div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-sm btn-green" onclick="syncFromDrive().then(()=>alert('Datos descargados de Drive'))">Descargar de Drive</button>
+        <button class="btn btn-sm" onclick="uploadToDrive().then(()=>alert('Datos subidos a Drive'))">Subir a Drive</button>
+        <button class="btn btn-sm" onclick="abrirModalCredenciales()">Cambiar credenciales</button>
+      </div>`;
+  } else {
+    const tieneCredenciales = !!(GDRIVE_CLIENT_ID && GDRIVE_API_KEY);
+    el.innerHTML = `
+      <p style="font-size:13px;color:var(--text2);margin-bottom:1rem;line-height:1.6">
+        Sincroniza tus datos entre ordenador y movil a traves de Google Drive.
+        Las credenciales se guardan <strong style="color:var(--text)">solo en tu navegador</strong>, no en el codigo.
+      </p>
+      ${tieneCredenciales ? `
+        <div class="alert info" style="margin-bottom:.875rem">
+          <span>i</span><span style="font-size:12px">Credenciales guardadas. Pulsa "Conectar" para iniciar sesion con Google.</span>
+        </div>` : `
+        <div class="alert warn" style="margin-bottom:.875rem">
+          <span>!</span><span style="font-size:12px">Introduce tu Client ID y API Key de Google Cloud para activar la sincronizacion.</span>
+        </div>`}
+      <div class="btn-group">
+        <button class="btn btn-sm ${tieneCredenciales ? 'btn-primary' : ''}" onclick="abrirModalCredenciales()">
+          ${tieneCredenciales ? 'Ver / cambiar credenciales' : 'Introducir credenciales'}
+        </button>
+        ${tieneCredenciales ? '<button class="btn btn-sm btn-primary" onclick="handleGDriveBtn()">Conectar con Google</button>' : ''}
+      </div>
+      <details style="margin-top:1rem">
+        <summary style="font-size:12px;color:var(--blue);cursor:pointer;user-select:none">Como obtener las credenciales</summary>
+        <ol style="margin:.75rem 0 0 1.25rem;font-size:12px;color:var(--text2);line-height:2.2">
+          <li>Ve a <a href="https://console.cloud.google.com" target="_blank" style="color:var(--blue)">console.cloud.google.com</a> y crea un proyecto</li>
+          <li>Habilita <strong style="color:var(--text)">Google Drive API</strong></li>
+          <li>Credenciales > <strong style="color:var(--text)">Crear > OAuth 2.0 Client ID</strong> (tipo: Web app)<br>
+            <span style="color:var(--text3)">Origins y Redirect URI: tu URL de GitHub Pages</span></li>
+          <li>Credenciales > <strong style="color:var(--text)">Crear > Clave de API</strong></li>
+          <li>Pega ambos valores en el formulario de arriba</li>
+        </ol>
+      </details>`;
+  }
+}
+
+
+// ============================================================
+// DATOS INICIALES (seed)
+// ============================================================
+function seedData() {
+  state.categorias = [
+    { id:uid(), nombre:'Combustible',  grupo:'Necesario' },
+    { id:uid(), nombre:'Supermercado', grupo:'Necesario' },
+    { id:uid(), nombre:'Alquiler',     grupo:'Necesario' },
+    { id:uid(), nombre:'Gimnasio',     grupo:'Necesario' },
+    { id:uid(), nombre:'Farmacia',     grupo:'Necesario' },
+    { id:uid(), nombre:'Restaurante',  grupo:'Capricho' },
+    { id:uid(), nombre:'Cerveza',      grupo:'Capricho' },
+    { id:uid(), nombre:'Videojuegos',  grupo:'Capricho' },
+    { id:uid(), nombre:'Ropa',         grupo:'Capricho' },
+    { id:uid(), nombre:'Sueldo',       grupo:'Otro' },
+    { id:uid(), nombre:'Transferencia',grupo:'Otro' },
+  ];
+  state.bolsas = [
+    { id:uid(), nombre:'Revolut',  saldoInicial:1200, color:PALETTE[0] },
+    { id:uid(), nombre:'BBVA',     saldoInicial:3400, color:PALETTE[1] },
+    { id:uid(), nombre:'Efectivo', saldoInicial:250,  color:PALETTE[2] },
+  ];
+  const hoy = hoyISO();
+  const b0=state.bolsas[0].id, b1=state.bolsas[1].id, b2=state.bolsas[2].id;
+  const cid = n => state.categorias.find(c=>c.nombre===n)?.id||'';
+  state.movimientos = [
+    { id:uid(), tipo:'gasto',    cantidad:45.5,  fecha:hoy, bolsaId:b0,               categoriaId:cid('Supermercado'), desc:'Mercadona semanal' },
+    { id:uid(), tipo:'gasto',    cantidad:60,    fecha:hoy, bolsaId:b1,               categoriaId:cid('Combustible'),  desc:'Gasolina Repsol' },
+    { id:uid(), tipo:'ingreso',  cantidad:2000,  fecha:hoy, bolsaId:b1,               categoriaId:cid('Sueldo'),       desc:'Nómina mayo' },
+    { id:uid(), tipo:'traspaso', cantidad:200,   fecha:hoy, bolsaOrigen:b1, bolsaDestino:b2, categoriaId:cid('Transferencia'), desc:'Sacar efectivo' },
+  ];
+}
+
+// ============================================================
+// UTILIDADES
+// ============================================================
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+function hoyISO() { return new Date().toISOString().split('T')[0]; }
+function mesFmt(iso) { const [y,m]=iso.split('-'); return new Date(y,m-1).toLocaleString('es-ES',{month:'short',year:'2-digit'}); }
+
+function fmt(n) {
+  const sym = state.config?.moneda || '€';
+  const abs = Math.abs(n).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return (n<0?'-':'')+abs+sym;
+}
+
+function catNombre(id) { return state.categorias.find(c=>c.id===id)?.nombre||''; }
+function catGrupo(id)  { return state.categorias.find(c=>c.id===id)?.grupo||'Otro'; }
+function bolsaNombre(id) { return state.bolsas.find(b=>b.id===id)?.nombre||''; }
+
+function getSaldoBolsa(bid) {
+  const b = state.bolsas.find(x=>x.id===bid);
+  if (!b) return 0;
+  let s = b.saldoInicial;
+  for (const m of state.movimientos) {
+    if (m.tipo==='gasto'    && m.bolsaId===bid)     s -= m.cantidad;
+    if (m.tipo==='ingreso'  && m.bolsaId===bid)     s += m.cantidad;
+    if (m.tipo==='traspaso' && m.bolsaOrigen===bid)  s -= m.cantidad;
+    if (m.tipo==='traspaso' && m.bolsaDestino===bid) s += m.cantidad;
+  }
+  return s;
+}
+
+function getTotalGlobal() { return state.bolsas.reduce((s,b)=>s+getSaldoBolsa(b.id),0); }
+
+// Autocompletado inteligente: puntúa categorías por coincidencia con historial
+function sugerirCat(texto) {
+  if (!texto || texto.length < 2) return [];
+  const q = texto.toLowerCase();
+  const score = {};
+  // Coincidencia con nombre de categoría
+  for (const c of state.categorias) {
+    if (c.nombre.toLowerCase().includes(q) || q.includes(c.nombre.toLowerCase().slice(0,4)))
+      score[c.id] = (score[c.id]||0) + 3;
+  }
+  // Coincidencia con descripciones previas
+  for (const m of state.movimientos) {
+    if (!m.desc || !m.categoriaId) continue;
+    const words = m.desc.toLowerCase().split(/\s+/);
+    const qWords = q.split(/\s+/);
+    if (qWords.some(qw => qw.length>2 && words.some(w=>w.includes(qw)||qw.includes(w))))
+      score[m.categoriaId] = (score[m.categoriaId]||0) + 1;
+  }
+  return Object.entries(score)
+    .sort((a,b)=>b[1]-a[1]).slice(0,5)
+    .map(([id])=>state.categorias.find(c=>c.id===id)).filter(Boolean);
+}
+
+// ============================================================
+// ALERTAS
+// ============================================================
+function checkAlertas() {
+  const c = document.getElementById('alert-container');
+  if (!c) return;
+  c.innerHTML = '';
+  const dia = new Date().getDate();
+  if (dia > (state.config.diaLimiteAlerta||20)) return;
+  const total = getTotalGlobal();
+  if (total < (state.config.minimoAlerta||200))
+    c.innerHTML += `<div class="alert warn">⚠ Saldo global (${fmt(total)}) por debajo del mínimo (${fmt(state.config.minimoAlerta)}). Día ${dia} del mes.</div>`;
+  for (const b of state.bolsas) {
+    const s = getSaldoBolsa(b.id);
+    if (s < 0)
+      c.innerHTML += `<div class="alert err">✕ Bolsa <strong>${b.nombre}</strong> en negativo: ${fmt(s)}</div>`;
+  }
+}
+
+// ============================================================
+// NAVEGACIÓN
+// ============================================================
+let currentView = 'movimientos';
+
+function navigate(v) {
+  currentView = v;
+  ['movimientos','bolsas','analisis','config'].forEach(x => {
+    document.getElementById('view-'+x)?.classList.toggle('active', x===v);
+    document.getElementById('view-'+x)?.classList.toggle('hidden', x!==v);
+    document.getElementById('nav-'+x)?.classList.toggle('active', x===v);
+    document.getElementById('mnav-'+x)?.classList.toggle('active', x===v);
+  });
+  if (v==='movimientos') renderMovimientos();
+  if (v==='bolsas')      renderBolsas();
+  if (v==='analisis')    renderAnalisis();
+  if (v==='config')      renderConfig();
+  checkAlertas();
+}
+
+function refreshAllViews() {
+  if (currentView==='movimientos') renderMovimientos();
+  if (currentView==='bolsas')      renderBolsas();
+  if (currentView==='analisis')    renderAnalisis();
+  if (currentView==='config')      renderConfig();
+  checkAlertas();
+}
+
+// ============================================================
+// VISTA: MOVIMIENTOS
+// ============================================================
+function renderMovimientos() {
+  const mesEl = document.getElementById('fil-mes');
+  if (mesEl && !mesEl.value) mesEl.value = hoyISO().slice(0,7);
+  const fdEl = document.getElementById('f-fecha');
+  if (fdEl && !fdEl.value) fdEl.value = hoyISO();
+
+  // Populate selects
+  poblarBolsaSelects();
+  poblarCatSelects();
+
+  // Metrics
+  const mes = document.getElementById('fil-mes')?.value || hoyISO().slice(0,7);
+  const movsMes = state.movimientos.filter(m=>m.fecha?.startsWith(mes));
+  const gastos  = movsMes.filter(m=>m.tipo==='gasto').reduce((s,m)=>s+m.cantidad,0);
+  const ingresos= movsMes.filter(m=>m.tipo==='ingreso').reduce((s,m)=>s+m.cantidad,0);
+  const balance = ingresos - gastos;
+  const mm = document.getElementById('mov-metrics');
+  if (mm) mm.innerHTML = `
+    <div class="metric"><div class="metric-label">Gastos del mes</div><div class="metric-value red">${fmt(gastos)}</div></div>
+    <div class="metric"><div class="metric-label">Ingresos del mes</div><div class="metric-value green">${fmt(ingresos)}</div></div>
+    <div class="metric"><div class="metric-label">Balance neto</div><div class="metric-value ${balance>=0?'green':'red'}">${fmt(balance)}</div></div>
+    <div class="metric"><div class="metric-label">Total global</div><div class="metric-value blue">${fmt(getTotalGlobal())}</div></div>`;
+
+  // Lista filtrada
+  const filTipo = document.getElementById('fil-tipo')?.value || '';
+  const filCat  = document.getElementById('fil-cat')?.value || '';
+  let movs = [...state.movimientos].reverse();
+  if (mes)     movs = movs.filter(m=>m.fecha?.startsWith(mes));
+  if (filTipo) movs = movs.filter(m=>m.tipo===filTipo);
+  if (filCat)  movs = movs.filter(m=>m.categoriaId===filCat);
+
+  const lista = document.getElementById('mov-list');
+  if (!lista) return;
+  if (movs.length===0) { lista.innerHTML='<div class="empty">Sin movimientos para los filtros seleccionados</div>'; return; }
+
+  lista.innerHTML = movs.map(m=>{
+    const cat   = catNombre(m.categoriaId);
+    const grp   = catGrupo(m.categoriaId);
+    const bcls  = grp==='Necesario'?'necesario':grp==='Capricho'?'capricho':'otro';
+    const bolsa = m.tipo==='traspaso' ? `${bolsaNombre(m.bolsaOrigen)} → ${bolsaNombre(m.bolsaDestino)}` : bolsaNombre(m.bolsaId);
+    const signo = m.tipo==='gasto'?'−':m.tipo==='ingreso'?'+':'⇄';
+    const ams   = m.tipo==='gasto'?'-':m.tipo==='ingreso'?'+':'';
+    return `<div class="mov-item">
+      <div class="mov-icon ${m.tipo}">${signo}</div>
+      <div class="mov-body">
+        <div class="mov-desc">${m.desc||'(sin descripción)'}</div>
+        <div class="mov-meta">${m.fecha} · ${bolsa}${cat?` · <span class="badge ${bcls}">${cat}</span>`:''}</div>
+      </div>
+      <div class="mov-right">
+        <div class="mov-amount ${m.tipo}">${ams}${fmt(m.cantidad)}</div>
+      </div>
+      <span class="mov-del" onclick="eliminarMov('${m.id}')">×</span>
+    </div>`;
+  }).join('');
+}
+
+function poblarBolsaSelects() {
+  const opts = '<option value="">Selecciona...</option>' + state.bolsas.map(b=>`<option value="${b.id}">${b.nombre}</option>`).join('');
+  ['f-bolsa','f-origen','f-destino'].forEach(id=>{
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = opts;
+  });
+}
+
+function poblarCatSelects() {
+  const opts = '<option value="">Sin categoría</option>' + state.categorias.map(c=>`<option value="${c.id}">${c.nombre} (${c.grupo})</option>`).join('');
+  const el = document.getElementById('f-cat');
+  if (el) el.innerHTML = opts;
+  // Filtro categorías
+  const fc = document.getElementById('fil-cat');
+  if (fc) fc.innerHTML = '<option value="">Todas las categorías</option>' + state.categorias.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+}
+
+function setTipo(t) {
+  tipoActivo = t;
+  document.querySelectorAll('.type-tab').forEach(el=>el.classList.remove('active'));
+  document.querySelector(`.type-tab.${t}`)?.classList.add('active');
+  document.getElementById('f-bolsa-wrap')?.classList.toggle('hidden', t==='traspaso');
+  document.getElementById('f-traspaso-wrap')?.classList.toggle('hidden', t!=='traspaso');
+}
+
+function onDescInput(val) {
+  const list = document.getElementById('ac-list');
+  if (!list) return;
+  const sugs = sugerirCat(val);
+  if (!sugs.length || !val) { list.classList.remove('show'); return; }
+  list.innerHTML = sugs.map(c=>`
+    <div class="ac-item" onclick="seleccionarSug('${c.id}')">
+      <span>${c.nombre}</span><span class="ac-tag">${c.grupo}</span>
+    </div>`).join('');
+  list.classList.add('show');
+}
+
+function seleccionarSug(id) {
+  const el = document.getElementById('f-cat');
+  if (el) el.value = id;
+  document.getElementById('ac-list')?.classList.remove('show');
+}
+
+// Cierra autocomplete al hacer clic fuera
+document.addEventListener('click', e=>{
+  if (!e.target.closest('.ac-wrap')) document.getElementById('ac-list')?.classList.remove('show');
+});
+
+function guardarMovimiento() {
+  const cantidad = parseFloat(document.getElementById('f-cantidad')?.value);
+  const fecha    = document.getElementById('f-fecha')?.value;
+  const desc     = document.getElementById('f-desc')?.value?.trim();
+  const catId    = document.getElementById('f-cat')?.value;
+
+  if (!cantidad||cantidad<=0) { alert('Introduce una cantidad válida'); return; }
+  if (!fecha) { alert('Selecciona una fecha'); return; }
+
+  let mov = { id:uid(), tipo:tipoActivo, cantidad, fecha, categoriaId:catId, desc };
+
+  if (tipoActivo==='traspaso') {
+    const orig = document.getElementById('f-origen')?.value;
+    const dest = document.getElementById('f-destino')?.value;
+    if (!orig||!dest) { alert('Selecciona bolsa origen y destino'); return; }
+    if (orig===dest)  { alert('Las bolsas deben ser diferentes'); return; }
+    mov.bolsaOrigen = orig; mov.bolsaDestino = dest;
+  } else {
+    const bolsa = document.getElementById('f-bolsa')?.value;
+    if (!bolsa) { alert('Selecciona una bolsa'); return; }
+    mov.bolsaId = bolsa;
+  }
+
+  state.movimientos.push(mov);
+  saveAndSync();
+  limpiarForm();
+  renderMovimientos();
+  checkAlertas();
+}
+
+function limpiarForm() {
+  ['f-cantidad','f-desc'].forEach(id=>{ const e=document.getElementById(id); if(e) e.value=''; });
+  ['f-bolsa','f-origen','f-destino','f-cat'].forEach(id=>{ const e=document.getElementById(id); if(e) e.selectedIndex=0; });
+  document.getElementById('f-fecha').value = hoyISO();
+  document.getElementById('ac-list')?.classList.remove('show');
+}
+
+function eliminarMov(id) {
+  if (!confirm('¿Eliminar este movimiento?')) return;
+  state.movimientos = state.movimientos.filter(m=>m.id!==id);
+  saveAndSync(); renderMovimientos(); checkAlertas();
+}
+
+// ============================================================
+// VISTA: BOLSAS
+// ============================================================
+function renderBolsas() {
+  const total = getTotalGlobal();
+  const bm = document.getElementById('bolsas-metrics');
+  if (bm) bm.innerHTML = `
+    <div class="metric"><div class="metric-label">Total global</div><div class="metric-value blue">${fmt(total)}</div></div>
+    <div class="metric"><div class="metric-label">Número de bolsas</div><div class="metric-value">${state.bolsas.length}</div></div>`;
+
+  const grid = document.getElementById('bolsas-grid');
+  if (!grid) return;
+  if (!state.bolsas.length) { grid.innerHTML='<div class="empty">No tienes bolsas. Crea una para empezar.</div>'; return; }
+
+  grid.innerHTML = state.bolsas.map(b=>{
+    const s = getSaldoBolsa(b.id);
+    const cls = s<0?'neg':s<200?'warn':'pos';
+    const pct = total>0 ? Math.max(0, Math.min(100, s/total*100)) : 0;
+    return `<div class="bolsa-card">
+      <div class="bolsa-header">
+        <div class="bolsa-name"><span class="bolsa-dot" style="background:${b.color}"></span>${b.nombre}</div>
+      </div>
+      <div class="bolsa-saldo ${cls}">${fmt(s)}</div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${pct.toFixed(1)}%;background:${b.color}"></div></div>
+      <div class="bolsa-pct">${pct.toFixed(1)}% del total</div>
+      <div class="bolsa-actions">
+        <button class="btn btn-sm" onclick="abrirModalBolsa('${b.id}')">Editar</button>
+        <button class="btn btn-sm btn-red" onclick="eliminarBolsa('${b.id}')">Eliminar</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function abrirModalBolsa(id) {
+  const b = id ? state.bolsas.find(x=>x.id===id) : null;
+  const swatches = PALETTE.map((c,i)=>`<div class="swatch ${(!b&&i===0)||(b&&b.color===c)?'sel':''}" style="background:${c}" data-color="${c}" onclick="selSwatch(this)"></div>`).join('');
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)cerrarModal()">
+      <div class="modal">
+        <div class="modal-title">${b?'Editar bolsa':'Nueva bolsa'}</div>
+        <div class="field"><label>Nombre</label><input id="mb-nombre" type="text" placeholder="Revolut, BBVA..." value="${b?.nombre||''}"></div>
+        <div class="field"><label>Saldo ${b?'inicial (referencia)':'inicial'} (${state.config.moneda})</label><input id="mb-saldo" type="number" step="0.01" placeholder="0.00" value="${b?.saldoInicial||''}"></div>
+        <div class="field"><label>Color</label><div class="swatches">${swatches}</div></div>
+        <div class="modal-actions">
+          <button class="btn" onclick="cerrarModal()">Cancelar</button>
+          <button class="btn btn-primary" onclick="${b?`guardarEditBolsa('${id}')`:'guardarNuevaBolsa()'}">${b?'Guardar':'Crear'}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function selSwatch(el) {
+  el.closest('.swatches').querySelectorAll('.swatch').forEach(s=>s.classList.remove('sel'));
+  el.classList.add('sel');
+}
+
+function guardarNuevaBolsa() {
+  const n = document.getElementById('mb-nombre')?.value.trim();
+  const s = parseFloat(document.getElementById('mb-saldo')?.value);
+  if (!n) { alert('Introduce un nombre'); return; }
+  if (isNaN(s)) { alert('Introduce un saldo inicial'); return; }
+  const c = document.querySelector('.swatch.sel')?.dataset.color || PALETTE[0];
+  state.bolsas.push({ id:uid(), nombre:n, saldoInicial:s, color:c });
+  saveAndSync(); cerrarModal(); renderBolsas();
+}
+
+function guardarEditBolsa(id) {
+  const n = document.getElementById('mb-nombre')?.value.trim();
+  const s = parseFloat(document.getElementById('mb-saldo')?.value);
+  if (!n) { alert('Introduce un nombre'); return; }
+  if (isNaN(s)) { alert('Introduce un saldo'); return; }
+  const c = document.querySelector('.swatch.sel')?.dataset.color || PALETTE[0];
+  const b = state.bolsas.find(x=>x.id===id);
+  if (b) { b.nombre=n; b.saldoInicial=s; b.color=c; }
+  saveAndSync(); cerrarModal(); renderBolsas();
+}
+
+function eliminarBolsa(id) {
+  if (!confirm('¿Eliminar esta bolsa? También se borrarán sus movimientos.')) return;
+  state.bolsas = state.bolsas.filter(b=>b.id!==id);
+  state.movimientos = state.movimientos.filter(m=>m.bolsaId!==id&&m.bolsaOrigen!==id&&m.bolsaDestino!==id);
+  saveAndSync(); renderBolsas();
+}
+
+// ============================================================
+// VISTA: ANÁLISIS
+// ============================================================
+function destroyCh(k) { if(chartInst[k]){chartInst[k].destroy();delete chartInst[k];} }
+
+function renderAnalisis() {
+  const mesEl = document.getElementById('anal-mes');
+  if (mesEl && !mesEl.value) mesEl.value = hoyISO().slice(0,7);
+  setTimeout(()=>{
+    buildChCat(); buildChGrupo(); buildChEvol(); buildBolsaDetail();
+  }, 60);
+}
+
+function getMesMov(mes) { return state.movimientos.filter(m=>m.tipo==='gasto'&&m.fecha?.startsWith(mes)); }
+
+function buildChCat() {
+  destroyCh('cat');
+  const mes = document.getElementById('anal-mes')?.value || hoyISO().slice(0,7);
+  const movs = getMesMov(mes);
+  const tot = {};
+  for (const m of movs) { const n=catNombre(m.categoriaId)||'Sin cat'; tot[n]=(tot[n]||0)+m.cantidad; }
+  const labs = Object.keys(tot), data = Object.values(tot);
+  if (!labs.length) { const p=document.getElementById('ch-cat')?.parentElement; if(p) p.innerHTML='<div class="empty">Sin gastos este mes</div>'; return; }
+  const ctx = document.getElementById('ch-cat')?.getContext('2d');
+  if (!ctx) return;
+  chartInst['cat'] = new Chart(ctx, {
+    type:'doughnut', data:{ labels:labs, datasets:[{ data, backgroundColor:PALETTE.slice(0,labs.length), borderWidth:2, borderColor:'rgba(15,17,23,1)' }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:true,position:'bottom',labels:{color:'#9599b3',font:{size:11},boxWidth:10}}, tooltip:{callbacks:{label:c=>` ${c.label}: ${fmt(c.raw)}`}} } }
+  });
+}
+
+function buildChGrupo() {
+  destroyCh('grupo');
+  const mes = document.getElementById('anal-mes')?.value || hoyISO().slice(0,7);
+  const movs = getMesMov(mes);
+  const tot = { Necesario:0, Capricho:0, Otro:0 };
+  for (const m of movs) tot[catGrupo(m.categoriaId)] = (tot[catGrupo(m.categoriaId)]||0)+m.cantidad;
+  const labs = Object.keys(tot).filter(k=>tot[k]>0);
+  if (!labs.length) { const p=document.getElementById('ch-grupo')?.parentElement; if(p) p.innerHTML='<div class="empty">Sin gastos este mes</div>'; return; }
+  const GCOL = { Necesario:'#34d07f', Capricho:'#f5a623', Otro:'#5a5e78' };
+  const ctx = document.getElementById('ch-grupo')?.getContext('2d');
+  if (!ctx) return;
+  chartInst['grupo'] = new Chart(ctx, {
+    type:'bar', data:{ labels:labs, datasets:[{ data:labs.map(l=>tot[l]), backgroundColor:labs.map(l=>GCOL[l]||'#888'), borderRadius:6, borderSkipped:false }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>` ${fmt(c.raw)}`}} },
+      scales:{ y:{beginAtZero:true,ticks:{callback:v=>fmt(v),color:'#9599b3',font:{size:11}},grid:{color:'rgba(255,255,255,.05)'},border:{display:false}}, x:{ticks:{color:'#9599b3'},grid:{display:false}} } }
+  });
+}
+
+function buildChEvol() {
+  destroyCh('evol');
+  const meses = [];
+  for (let i=5;i>=0;i--) { const d=new Date(new Date().getFullYear(),new Date().getMonth()-i,1); meses.push(d.toISOString().slice(0,7)); }
+  const gastos   = meses.map(m=>state.movimientos.filter(x=>x.tipo==='gasto'&&x.fecha?.startsWith(m)).reduce((s,x)=>s+x.cantidad,0));
+  const ingresos = meses.map(m=>state.movimientos.filter(x=>x.tipo==='ingreso'&&x.fecha?.startsWith(m)).reduce((s,x)=>s+x.cantidad,0));
+  const ctx = document.getElementById('ch-evol')?.getContext('2d');
+  if (!ctx) return;
+  chartInst['evol'] = new Chart(ctx, {
+    type:'bar', data:{ labels:meses.map(mesFmt), datasets:[
+      { label:'Gastos',   data:gastos,   backgroundColor:'rgba(255,107,107,.75)', borderRadius:5, borderSkipped:false },
+      { label:'Ingresos', data:ingresos, backgroundColor:'rgba(52,208,127,.75)',  borderRadius:5, borderSkipped:false }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:true,position:'top',labels:{color:'#9599b3',font:{size:11},boxWidth:10}}, tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${fmt(c.raw)}`}} },
+      scales:{ y:{beginAtZero:true,ticks:{callback:v=>fmt(v),color:'#9599b3',font:{size:11}},grid:{color:'rgba(255,255,255,.05)'},border:{display:false}}, x:{ticks:{color:'#9599b3',autoSkip:false},grid:{display:false}} } }
+  });
+}
+
+function buildBolsaDetail() {
+  const el = document.getElementById('bolsa-detail-tbl');
+  if (!el) return;
+  const mes = document.getElementById('anal-mes')?.value || hoyISO().slice(0,7);
+  const movsMes = state.movimientos.filter(m=>m.fecha?.startsWith(mes));
+  if (!state.bolsas.length) { el.innerHTML='<div class="empty">Sin bolsas</div>'; return; }
+  const rows = state.bolsas.map(b=>{
+    const g = movsMes.filter(m=>m.tipo==='gasto'&&m.bolsaId===b.id).reduce((s,m)=>s+m.cantidad,0);
+    const i = movsMes.filter(m=>m.tipo==='ingreso'&&m.bolsaId===b.id).reduce((s,m)=>s+m.cantidad,0);
+    const s = getSaldoBolsa(b.id);
+    return `<tr>
+      <td><span class="bolsa-dot" style="background:${b.color};display:inline-block;margin-right:6px"></span>${b.nombre}</td>
+      <td style="color:var(--red);font-family:'DM Mono',monospace">−${fmt(g)}</td>
+      <td style="color:var(--green);font-family:'DM Mono',monospace">+${fmt(i)}</td>
+      <td style="color:${s>=0?'var(--green)':'var(--red)'};font-weight:600;font-family:'DM Mono',monospace">${fmt(s)}</td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `<table class="tbl"><thead><tr><th>Bolsa</th><th>Gastos mes</th><th>Ingresos mes</th><th>Saldo actual</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// ============================================================
+// VISTA: CONFIGURACIÓN
+// ============================================================
+function renderConfig() {
+  const el = document.getElementById('conf-minimo'); if(el) el.value = state.config.minimoAlerta;
+  const el2= document.getElementById('conf-dia');    if(el2) el2.value = state.config.diaLimiteAlerta;
+  const el3= document.getElementById('conf-moneda'); if(el3) el3.value = state.config.moneda;
+  renderCatList();
+  renderGDriveConfig();
+}
+
+function renderCatList() {
+  const el = document.getElementById('cat-list');
+  if (!el) return;
+  if (!state.categorias.length) { el.innerHTML='<div class="empty">Sin categorías</div>'; return; }
+  el.innerHTML = state.categorias.map(c=>`
+    <div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)">
+      <span style="flex:1;font-size:13px">${c.nombre}</span>
+      <span class="badge ${c.grupo==='Necesario'?'necesario':c.grupo==='Capricho'?'capricho':'otro'}">${c.grupo}</span>
+      <span class="mov-del" onclick="eliminarCat('${c.id}')">×</span>
+    </div>`).join('');
+}
+
+function abrirModalCat() {
+  const grupos = state.grupos.map(g=>`<option value="${g}">${g}</option>`).join('');
+  document.getElementById('modal-root').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)cerrarModal()">
+      <div class="modal">
+        <div class="modal-title">Nueva categoría</div>
+        <div class="field"><label>Nombre</label><input id="mc-nombre" type="text" placeholder="Ej: Netflix, Gasolina..."></div>
+        <div class="field"><label>Grupo</label><select id="mc-grupo">${grupos}</select></div>
+        <div class="modal-actions">
+          <button class="btn" onclick="cerrarModal()">Cancelar</button>
+          <button class="btn btn-primary" onclick="guardarNuevaCat()">Crear</button>
+        </div>
+      </div>
+    </div>`;
+  setTimeout(()=>document.getElementById('mc-nombre')?.focus(), 100);
+}
+
+function guardarNuevaCat() {
+  const n = document.getElementById('mc-nombre')?.value.trim();
+  const g = document.getElementById('mc-grupo')?.value;
+  if (!n) { alert('Introduce un nombre'); return; }
+  state.categorias.push({ id:uid(), nombre:n, grupo:g });
+  saveAndSync(); cerrarModal(); renderCatList();
+}
+
+function eliminarCat(id) {
+  if (!confirm('¿Eliminar esta categoría?')) return;
+  state.categorias = state.categorias.filter(c=>c.id!==id);
+  saveAndSync(); renderCatList();
+}
+
+function exportarJSON() {
+  const blob = new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href=url; a.download='finanzas_'+hoyISO()+'.json'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importarJSON() { document.getElementById('import-file')?.click(); }
+
+function doImport(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    try {
+      const d = JSON.parse(ev.target.result);
+      if (!d.movimientos && !d.bolsas) { alert('Archivo no válido'); return; }
+      if (!confirm('¿Importar estos datos? Se reemplazarán los actuales.')) return;
+      state = Object.assign({}, state, d);
+      state.config = Object.assign({}, { minimoAlerta:200, diaLimiteAlerta:20, moneda:'€' }, d.config||{});
+      saveAndSync(); navigate('movimientos'); alert('✓ Datos importados correctamente');
+    } catch { alert('Error al leer el archivo'); }
+  };
+  r.readAsText(file);
+}
+
+function resetData() {
+  if (!confirm('¿Reiniciar TODO? Esta acción es irreversible.')) return;
+  if (!confirm('Confirma de nuevo: se borrarán todos los datos.')) return;
+  state = { bolsas:[], movimientos:[], categorias:[], grupos:['Necesario','Capricho','Otro'], config:{minimoAlerta:200,diaLimiteAlerta:20,moneda:'€'} };
+  seedData(); saveAndSync(); navigate('movimientos');
+}
+
+function cerrarModal() { document.getElementById('modal-root').innerHTML=''; }
+
+// ============================================================
+// INIT
+// ============================================================
+(function init() {
+  loadLocal();
+  if (!state.bolsas.length && !state.movimientos.length) seedData();
+  // Init fecha por defecto en form
+  const fd = document.getElementById('f-fecha');
+  if (fd) fd.value = hoyISO();
+  const fm = document.getElementById('fil-mes');
+  if (fm) fm.value = hoyISO().slice(0,7);
+  const am = document.getElementById('anal-mes');
+  if (am) am.value = hoyISO().slice(0,7);
+  renderMovimientos();
+  checkAlertas();
+})();
+</script>
+</body>
+</html>
